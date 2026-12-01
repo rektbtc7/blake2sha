@@ -177,20 +177,6 @@
       text-transform: uppercase;
     }
 
-    .source-credit {
-      margin-top: 7px;
-      text-align: center;
-      color: var(--subtle);
-      font-size: 10px;
-      line-height: 1.5;
-    }
-
-    .source-credit a {
-      color: var(--muted);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-
     .refresh-note {
       margin-top: 14px;
       text-align: center;
@@ -432,9 +418,9 @@
     <div id="status" class="status">Loading market rates...</div>
 
     <div class="refresh-note">MARKET RATES REFRESH AUTOMATICALLY</div>
-    <div class="source-credit">
-      BTCB2 market data powered by
-      <a href="https://coinpaprika.com/" target="_blank" rel="noopener noreferrer">CoinPaprika</a>
+    <div class="source-credit" style="margin-top:7px;text-align:center;color:var(--subtle);font-size:10px;">
+      XBT price data provided by
+      <a href="https://coinpaprika.com/" target="_blank" rel="noopener noreferrer" style="color:var(--muted);">CoinPaprika</a>
     </div>
 
     <p class="description">
@@ -497,7 +483,7 @@
     async function fetchBlakePrice() {
       try {
         const response = await fetch(
-          "https://api.coinpaprika.com/v1/tickers/btcb2-bitcoin-blake2b?quotes=USD",
+          "https://api.coinpaprika.com/v1/tickers/xbt-bitcoin-classic?quotes=USD",
           {
             cache: "no-store",
             signal: AbortSignal.timeout(15000)
@@ -512,12 +498,8 @@
         const price = Number(data?.quotes?.USD?.price);
         const updatedAt = Date.parse(data?.last_updated);
 
-        if (!Number.isFinite(price) || price <= 0) {
-          throw new Error("CoinPaprika returned an invalid BTCB2 price");
-        }
-
-        if (!Number.isFinite(updatedAt)) {
-          throw new Error("CoinPaprika did not provide a valid source timestamp");
+        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(updatedAt)) {
+          throw new Error("CoinPaprika returned an invalid price or timestamp");
         }
 
         blakePrice = price;
@@ -526,24 +508,18 @@
         updateStatus();
         updateFromActiveInput();
       } catch (error) {
-        console.error("Unable to load Bitcoin BLAKE price from CoinPaprika:", error);
+        console.error("Unable to load XBT price from CoinPaprika:", error);
 
-        if (!blakePrice) {
-          status.textContent = "Unable to load BTCB2 market price";
-        } else {
-          status.textContent = "Using last valid BTCB2 price. Refresh failed.";
-        }
+        status.textContent = blakePrice
+          ? "Using last valid XBT price. Refresh failed."
+          : "Unable to load XBT market price";
       }
     }
 
     async function fetchBitcoinPrice() {
       try {
         const response = await fetch(
-          "https://api.coinbase.com/v2/prices/BTC-USD/spot",
-          {
-            cache: "no-store",
-            signal: AbortSignal.timeout(15000)
-          }
+          "https://api.coinbase.com/v2/prices/BTC-USD/spot"
         );
 
         if (!response.ok) {
@@ -566,11 +542,7 @@
     async function fetchEuroRate() {
       try {
         const response = await fetch(
-          "https://api.frankfurter.dev/v2/rate/usd/eur",
-          {
-            cache: "no-store",
-            signal: AbortSignal.timeout(15000)
-          }
+          "https://api.frankfurter.dev/v2/rate/usd/eur"
         );
 
         if (!response.ok) {
@@ -599,7 +571,7 @@
       const ageMinutes = (Date.now() - blakeUpdatedAt) / 60000;
 
       status.textContent = ageMinutes > 20
-        ? "Market rates loaded. CoinPaprika source data is delayed."
+        ? "Market rates loaded. CoinPaprika data is delayed."
         : "Market rates loaded";
     }
 
