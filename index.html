@@ -457,8 +457,6 @@
     <footer>BLAKE-TO-SHA</footer>
   </main>
 
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
-
   <script>
     window.va = window.va || function () {
       (window.vaq = window.vaq || []).push(arguments);
@@ -477,32 +475,34 @@
     let btcPrice = null;
     let usdToEur = null;
 
-    const socket = io("https://neoxa.exchange/exchange", {
-      transports: ["websocket", "polling"],
-      withCredentials: true,
-      reconnection: true
-    });
+    async function fetchBlakePrice() {
+      try {
+        const response = await fetch(
+          "https://api.coinpaprika.com/v1/tickers/btcb2-bitcoin-blake2b?quotes=USD"
+        );
 
-    socket.on("connect", () => {
-      socket.emit("subscribe", { pair: "BTCB2_USDC" });
-    });
+        if (!response.ok) {
+          throw new Error(`CoinPaprika request failed: ${response.status}`);
+        }
 
-    socket.on("exchange:trades", (data) => {
-      if (
-        data &&
-        data.pair === "BTCB2_USDC" &&
-        Array.isArray(data.trades) &&
-        data.trades.length > 0
-      ) {
-        const price = Number(data.trades[0].price);
+        const data = await response.json();
+        const price = Number(data?.quotes?.USD?.price);
 
         if (Number.isFinite(price) && price > 0) {
           blakePrice = price;
           updateStatus();
           updateFromActiveInput();
+        } else {
+          throw new Error("Invalid Bitcoin BLAKE price received");
+        }
+      } catch (error) {
+        console.error("Unable to load Bitcoin BLAKE price from CoinPaprika:", error);
+
+        if (!blakePrice) {
+          status.textContent = "Unable to load Bitcoin BLAKE price";
         }
       }
-    });
+    }
 
     async function fetchBitcoinPrice() {
       try {
@@ -649,9 +649,11 @@
     xbtInput.addEventListener("input", updateFromXBT);
     btcInput.addEventListener("input", updateFromBTC);
 
+    fetchBlakePrice();
     fetchBitcoinPrice();
     fetchEuroRate();
 
+    setInterval(fetchBlakePrice, 300000);
     setInterval(fetchBitcoinPrice, 30000);
     setInterval(fetchEuroRate, 3600000);
 
