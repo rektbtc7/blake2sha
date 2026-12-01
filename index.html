@@ -177,6 +177,20 @@
       text-transform: uppercase;
     }
 
+    .source-credit {
+      margin-top: 7px;
+      text-align: center;
+      color: var(--subtle);
+      font-size: 10px;
+      line-height: 1.5;
+    }
+
+    .source-credit a {
+      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
     .refresh-note {
       margin-top: 14px;
       text-align: center;
@@ -418,6 +432,10 @@
     <div id="status" class="status">Loading market rates...</div>
 
     <div class="refresh-note">MARKET RATES REFRESH AUTOMATICALLY</div>
+    <div class="source-credit">
+      BTCB2 market data powered by
+      <a href="https://coinpaprika.com/" target="_blank" rel="noopener noreferrer">CoinPaprika</a>
+    </div>
 
     <p class="description">
       BLAKE-TO-SHA converts between Bitcoin BLAKE2b, Bitcoin SHA256,
@@ -472,34 +490,48 @@
     const status = document.getElementById("status");
 
     let blakePrice = null;
+    let blakeUpdatedAt = null;
     let btcPrice = null;
     let usdToEur = null;
 
     async function fetchBlakePrice() {
       try {
         const response = await fetch(
-          "https://api.coinpaprika.com/v1/tickers/btcb2-bitcoin-blake2b?quotes=USD"
+          "https://api.coinpaprika.com/v1/tickers/btcb2-bitcoin-blake2b?quotes=USD",
+          {
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000)
+          }
         );
 
         if (!response.ok) {
-          throw new Error(`CoinPaprika request failed: ${response.status}`);
+          throw new Error(`CoinPaprika request failed: HTTP ${response.status}`);
         }
 
         const data = await response.json();
         const price = Number(data?.quotes?.USD?.price);
+        const updatedAt = Date.parse(data?.last_updated);
 
-        if (Number.isFinite(price) && price > 0) {
-          blakePrice = price;
-          updateStatus();
-          updateFromActiveInput();
-        } else {
-          throw new Error("Invalid Bitcoin BLAKE price received");
+        if (!Number.isFinite(price) || price <= 0) {
+          throw new Error("CoinPaprika returned an invalid BTCB2 price");
         }
+
+        if (!Number.isFinite(updatedAt)) {
+          throw new Error("CoinPaprika did not provide a valid source timestamp");
+        }
+
+        blakePrice = price;
+        blakeUpdatedAt = updatedAt;
+
+        updateStatus();
+        updateFromActiveInput();
       } catch (error) {
         console.error("Unable to load Bitcoin BLAKE price from CoinPaprika:", error);
 
         if (!blakePrice) {
-          status.textContent = "Unable to load Bitcoin BLAKE price";
+          status.textContent = "Unable to load BTCB2 market price";
+        } else {
+          status.textContent = "Using last valid BTCB2 price. Refresh failed.";
         }
       }
     }
@@ -507,7 +539,11 @@
     async function fetchBitcoinPrice() {
       try {
         const response = await fetch(
-          "https://api.coinbase.com/v2/prices/BTC-USD/spot"
+          "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+          {
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000)
+          }
         );
 
         if (!response.ok) {
@@ -530,7 +566,11 @@
     async function fetchEuroRate() {
       try {
         const response = await fetch(
-          "https://api.frankfurter.dev/v2/rate/usd/eur"
+          "https://api.frankfurter.dev/v2/rate/usd/eur",
+          {
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000)
+          }
         );
 
         if (!response.ok) {
@@ -551,10 +591,16 @@
     }
 
     function updateStatus() {
-      status.textContent =
-        blakePrice && btcPrice && usdToEur
-          ? "Market rates loaded"
-          : "Loading market rates...";
+      if (!(blakePrice && btcPrice && usdToEur && blakeUpdatedAt)) {
+        status.textContent = "Loading market rates...";
+        return;
+      }
+
+      const ageMinutes = (Date.now() - blakeUpdatedAt) / 60000;
+
+      status.textContent = ageMinutes > 20
+        ? "Market rates loaded. CoinPaprika source data is delayed."
+        : "Market rates loaded";
     }
 
     function clearOtherInputs(active) {
@@ -595,6 +641,7 @@
       }
 
       const usd = eur / usdToEur;
+
       usdInput.value = usd.toFixed(2);
       xbtInput.value = (usd / blakePrice).toFixed(8);
       btcInput.value = (usd / btcPrice).toFixed(8);
@@ -611,6 +658,7 @@
       }
 
       const usd = xbt * blakePrice;
+
       usdInput.value = usd.toFixed(2);
       eurInput.value = (usd * usdToEur).toFixed(2);
       btcInput.value = (usd / btcPrice).toFixed(8);
@@ -627,6 +675,7 @@
       }
 
       const usd = btc * btcPrice;
+
       usdInput.value = usd.toFixed(2);
       eurInput.value = (usd * usdToEur).toFixed(2);
       xbtInput.value = (usd / blakePrice).toFixed(8);
